@@ -388,6 +388,14 @@ class ops:
         except Exception as e:
             raise ValueError(f"Error inserting roadmap task: {e}")
 
+    def add_roadmap_tasks(self, rows: list[dict]):
+        """Inserts many roadmap tasks in a single request."""
+        try:
+            resp = sb.table("roadmap_tasks").insert(rows).execute()
+            return resp.data or []
+        except Exception as e:
+            raise ValueError(f"Error inserting roadmap tasks: {e}")
+
 
 
     def update_roadmap_task_status(self, task_id: str, completed: bool):
@@ -396,7 +404,7 @@ class ops:
         }
 
         if completed:
-            payload["completed_at"] = datetime.utcnow().isoformat()
+            payload["completed_at"] = datetime.now(timezone.utc).isoformat()
         else:
             payload["completed_at"] = None
 
