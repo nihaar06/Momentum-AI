@@ -1,12 +1,14 @@
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from uuid import UUID
 import os
 import sys
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 # Updated imports to use absolute paths for better reliability in production
+from src.auth import get_current_user_id
 from src.services.ai_roadmap_assistant import ai_roadmap_assistant
 from src.services.services import services
 
@@ -26,52 +28,65 @@ app.add_middleware(
 ss = services()
 
 # --- Pydantic Models ---
+# The user is identified by the bearer token, never by the request body.
+# A user_id still sent by an older frontend is ignored.
 class GenerateRoadmapRequest(BaseModel):
-    user_id: str
     goal: str
     duration_weeks: int
     daily_hours: int
     level: str
 
 class UpdateTaskRequest(BaseModel):
-    task_id: str
+    task_id: UUID
     completed: bool
 
 class AssistantRequest(BaseModel):
-    user_id: str
     roadmap_id: int
-    input_data: str  
+    input_data: str
     week_number: int | None = None
     day_number: int | None = None
+
+# --- Helpers ---
+
+def require_roadmap(roadmap_id: int, user_id: str) -> dict:
+    """Returns the roadmap if this user owns it, otherwise 404.
+    404 rather than 403, so the API does not reveal which ids exist."""
+    roadmap = ss.get_roadmap(user_id, roadmap_id)
+    if not roadmap:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Roadmap not found")
+    return roadmap
 
 # --- Endpoints ---
 
 @app.post('/generate_roadmap')
-def generate_roadmap(req: GenerateRoadmapRequest):
+def generate_roadmap(req: GenerateRoadmapRequest, user_id: str = Depends(get_current_user_id)):
     return ss.generate_and_persist_roadmap(
-        user_id=req.user_id,
-        input_data=req.dict() # Using .dict() is cleaner
+        user_id=user_id,
+        input_data=req.model_dump(),
     )
 
 @app.get('/roadmaps')
-def list_roadmaps(user_id: str):
+def list_roadmaps(user_id: str = Depends(get_current_user_id)):
     return ss.list_roadmaps(user_id)
 
 @app.delete("/roadmap/{roadmap_id}")
-def delete_roadmap(roadmap_id: int, user_id: str):
+def delete_roadmap(roadmap_id: int, user_id: str = Depends(get_current_user_id)):
+    require_roadmap(roadmap_id, user_id)
     ss.delete_roadmap(roadmap_id, user_id)
     return {"success": True}
 
 @app.get("/roadmap/{roadmap_id}/weeks")
-def roadmap_weeks(roadmap_id: int):
+def roadmap_weeks(roadmap_id: int, user_id: str = Depends(get_current_user_id)):
+    require_roadmap(roadmap_id, user_id)
     return ss.get_roadmap_weeks(roadmap_id)
 
 @app.get("/roadmap/{roadmap_id}/week/{week_number}")
-def roadmap_week_detail(roadmap_id: int, week_number: int):
+def roadmap_week_detail(roadmap_id: int, week_number: int, user_id: str = Depends(get_current_user_id)):
+    require_roadmap(roadmap_id, user_id)
     tasks = ss.get_roadmap_tasks_by_week(roadmap_id, week_number)
     if not tasks:
         return {"week_number": week_number, "progress": 0, "days": {}}
-    
+
     days = {}
     completed = 0
     for t in tasks:
@@ -86,22 +101,31 @@ def roadmap_week_detail(roadmap_id: int, week_number: int):
     }
 
 @app.get('/roadmap/{roadmap_id}')
-def get_roadmap(roadmap_id: int): # Added :int type hint
+def get_roadmap(roadmap_id: int, user_id: str = Depends(get_current_user_id)):
+    require_roadmap(roadmap_id, user_id)
     tasks = ss.get_roadmap_tasks(roadmap_id)
     return {'tasks': tasks}
 
 @app.post('/task/update')
-def update_task_status(req: UpdateTaskRequest):
-    ss.update_roadmap_task_status(req.task_id, req.completed)
+def update_task_status(req: UpdateTaskRequest, user_id: str = Depends(get_current_user_id)):
+    task_id = str(req.task_id)
+    task = ss.get_roadmap_task(task_id)
+    if not task:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Task not found")
+    # The task belongs to a roadmap; the roadmap must belong to this user.
+    if not ss.get_roadmap(user_id, task["roadmap_id"]):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Task not found")
+    ss.update_roadmap_task_status(task_id, req.completed)
     return {"success": True}
 
 @app.post('/ask-assistant')
-def ask_assistant(req: AssistantRequest):
+def ask_assistant(req: AssistantRequest, user_id: str = Depends(get_current_user_id)):
+    require_roadmap(req.roadmap_id, user_id)
     resp = ai_roadmap_assistant(
-        req.user_id, 
-        req.roadmap_id, 
-        req.input_data, 
-        req.week_number, 
+        user_id,
+        req.roadmap_id,
+        req.input_data,
+        req.week_number,
         req.day_number
     )
     return {'response': resp}

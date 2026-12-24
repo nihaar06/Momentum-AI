@@ -81,6 +81,9 @@ class services:
     def add_roadmap_task(self, roadmap_id, week_number, weekly_goal, day_number, task_text, effort, category):
         return op.add_roadmap_task(roadmap_id, week_number, weekly_goal, day_number, task_text, effort, category)
 
+    def get_roadmap_task(self, task_id):
+        return op.get_roadmap_task(task_id)
+
     def update_roadmap_task_status(self, task_id, completed):
         return op.update_roadmap_task_status(task_id, completed)
 

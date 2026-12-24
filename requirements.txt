@@ -4,6 +4,7 @@ gunicorn
 supabase
 python-dotenv
 openai
+pyjwt[crypto]
 httpx
 pandas
 pytest
