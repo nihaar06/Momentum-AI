@@ -32,4 +32,7 @@ if __name__ == "__main__":
         roadmap_id=roadmap["roadmap_id"],
         input_data="Summarize what the roadmap is about. And provide me some resources to learn from.",
     )
-    print(resp)
+    print(resp["response"])
+    print("focus:", resp["focus"], "| retrieval:", resp["retrieval"])
+    for s in resp["sources"]:
+        print(f"  [{s['n']}] {s['title']} (similarity {s['similarity']}, cited={s['cited']})")

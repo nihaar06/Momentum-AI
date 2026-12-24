@@ -1,7 +1,8 @@
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from uuid import UUID
+import logging
 import os
 import sys
 
@@ -11,6 +12,10 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from src.auth import get_current_user_id
 from src.services.ai_roadmap_assistant import ai_roadmap_assistant
 from src.services.services import services
+from src.services.rag import index_roadmap_tasks_safely
+
+logging.basicConfig(level=logging.INFO)
+log = logging.getLogger(__name__)
 
 app = FastAPI()
 
@@ -42,9 +47,10 @@ class UpdateTaskRequest(BaseModel):
 
 class AssistantRequest(BaseModel):
     roadmap_id: int
-    input_data: str
-    week_number: int | None = None
-    day_number: int | None = None
+    input_data: str = Field(min_length=3, max_length=2000)
+    # Optional. Without them the assistant focuses on the user's current day.
+    week_number: int | None = Field(default=None, ge=1)
+    day_number: int | None = Field(default=None, ge=1)
 
 # --- Helpers ---
 
@@ -59,11 +65,15 @@ def require_roadmap(roadmap_id: int, user_id: str) -> dict:
 # --- Endpoints ---
 
 @app.post('/generate_roadmap')
-def generate_roadmap(req: GenerateRoadmapRequest, user_id: str = Depends(get_current_user_id)):
-    return ss.generate_and_persist_roadmap(
+def generate_roadmap(req: GenerateRoadmapRequest, background_tasks: BackgroundTasks,
+                     user_id: str = Depends(get_current_user_id)):
+    roadmap = ss.generate_and_persist_roadmap(
         user_id=user_id,
         input_data=req.model_dump(),
     )
+    # Embed the new tasks after the response is sent, so generation stays fast.
+    background_tasks.add_task(index_roadmap_tasks_safely, user_id, roadmap["roadmap_id"])
+    return roadmap
 
 @app.get('/roadmaps')
 def list_roadmaps(user_id: str = Depends(get_current_user_id)):
@@ -121,14 +131,20 @@ def update_task_status(req: UpdateTaskRequest, user_id: str = Depends(get_curren
 @app.post('/ask-assistant')
 def ask_assistant(req: AssistantRequest, user_id: str = Depends(get_current_user_id)):
     require_roadmap(req.roadmap_id, user_id)
-    resp = ai_roadmap_assistant(
-        user_id,
-        req.roadmap_id,
-        req.input_data,
-        req.week_number,
-        req.day_number
-    )
-    return {'response': resp}
+    try:
+        # {response, sources, focus, retrieval}
+        return ai_roadmap_assistant(
+            user_id,
+            req.roadmap_id,
+            req.input_data,
+            req.week_number,
+            req.day_number
+        )
+    except LookupError:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Roadmap not found")
+    except Exception:
+        log.exception("Assistant failed for roadmap %s", req.roadmap_id)
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "The assistant is unavailable right now")
 
 @app.get("/health")
 def health():

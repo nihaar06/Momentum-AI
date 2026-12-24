@@ -429,5 +429,62 @@ class ops:
         return res.data
 
 
-        
-    
+    ###RAG: DOCUMENTS + CHUNKS###
+    def get_task_index_document(self, roadmap_id: int):
+        """The single 'roadmap_task' document that indexes a roadmap's tasks, if any."""
+        try:
+            resp = (
+                sb.table("documents")
+                .select("*")
+                .eq("roadmap_id", roadmap_id)
+                .eq("source_type", "roadmap_task")
+                .execute()
+            )
+            return resp.data[0] if resp.data else None
+        except Exception as e:
+            raise ValueError(f"Error retrieving task index document: {e}")
+
+    def create_document(self, payload: dict):
+        try:
+            resp = sb.table("documents").insert(payload).execute()
+            return resp.data[0] if resp.data else None
+        except Exception as e:
+            raise ValueError(f"Error creating document: {e}")
+
+    def update_document(self, document_id: int, fields: dict):
+        try:
+            resp = sb.table("documents").update(fields).eq("document_id", document_id).execute()
+            return resp.data[0] if resp.data else None
+        except Exception as e:
+            raise ValueError(f"Error updating document: {e}")
+
+    def delete_document(self, document_id: int):
+        """Deletes a document; its chunks are removed by ON DELETE CASCADE."""
+        try:
+            sb.table("documents").delete().eq("document_id", document_id).execute()
+        except Exception as e:
+            raise ValueError(f"Error deleting document: {e}")
+
+    def add_document_chunks(self, rows: list[dict], batch_size: int = 50):
+        """Inserts chunks in batches; each row carries a 1536-float embedding,
+        so batching keeps request bodies small."""
+        try:
+            for i in range(0, len(rows), batch_size):
+                sb.table("document_chunks").insert(rows[i:i + batch_size]).execute()
+        except Exception as e:
+            raise ValueError(f"Error inserting document chunks: {e}")
+
+    def match_chunks(self, query_embedding: list[float], user_id: str, roadmap_id: int,
+                     match_count: int = 6, min_similarity: float = 0.0):
+        """Vector search scoped to one user's roadmap (see match_chunks in schema.sql)."""
+        try:
+            resp = sb.rpc("match_chunks", {
+                "query_embedding": query_embedding,
+                "p_user_id": user_id,
+                "p_roadmap_id": roadmap_id,
+                "match_count": match_count,
+                "min_similarity": min_similarity,
+            }).execute()
+            return resp.data or []
+        except Exception as e:
+            raise ValueError(f"Error searching document chunks: {e}")

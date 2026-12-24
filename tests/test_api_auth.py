@@ -26,7 +26,8 @@ def fake_ss(monkeypatch):
     ss.get_roadmap_tasks_by_week.return_value = list(TASKS.values())
     ss.get_roadmap_weeks.return_value = []
     monkeypatch.setattr(api, "ss", ss)
-    monkeypatch.setattr(api, "ai_roadmap_assistant", MagicMock(return_value="answer"))
+    monkeypatch.setattr(api, "ai_roadmap_assistant", MagicMock(return_value={"response": "answer"}))
+    monkeypatch.setattr(api, "index_roadmap_tasks_safely", MagicMock())
     return ss
 
 
@@ -63,6 +64,8 @@ def test_generate_uses_token_user_and_ignores_body_user_id(fake_ss):
     kwargs = fake_ss.generate_and_persist_roadmap.call_args.kwargs
     assert kwargs["user_id"] == BOB
     assert "user_id" not in kwargs["input_data"]
+    # The new roadmap's tasks are indexed for RAG in the background.
+    api.index_roadmap_tasks_safely.assert_called_once_with(BOB, 9)
 
 
 @pytest.mark.parametrize("method,path", [
@@ -110,3 +113,21 @@ def test_assistant_checks_roadmap_owner(fake_ss):
     resp = client_as(ALICE).post("/ask-assistant", json=body)
     assert resp.json() == {"response": "answer"}
     api.ai_roadmap_assistant.assert_called_once_with(ALICE, ALICE_ROADMAP, "What is today about?", None, None)
+
+
+@pytest.mark.parametrize("body", [
+    {"roadmap_id": ALICE_ROADMAP, "input_data": "hi"},              # too short
+    {"roadmap_id": ALICE_ROADMAP, "input_data": "x" * 2001},        # too long
+    {"roadmap_id": ALICE_ROADMAP, "input_data": "Hello", "week_number": 0},
+])
+def test_assistant_rejects_invalid_input(fake_ss, body):
+    assert client_as(ALICE).post("/ask-assistant", json=body).status_code == 422
+    api.ai_roadmap_assistant.assert_not_called()
+
+
+def test_assistant_failure_is_502_not_a_stack_trace(fake_ss):
+    api.ai_roadmap_assistant.side_effect = RuntimeError("LLM down")
+    body = {"roadmap_id": ALICE_ROADMAP, "input_data": "What is today about?"}
+    resp = client_as(ALICE).post("/ask-assistant", json=body)
+    assert resp.status_code == 502
+    assert resp.json() == {"detail": "The assistant is unavailable right now"}
