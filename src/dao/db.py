@@ -388,6 +388,13 @@ class ops:
         except Exception as e:
             raise ValueError(f"Error inserting roadmap task: {e}")
 
+    def get_roadmap_task(self, task_id: str):
+        try:
+            resp = sb.table("roadmap_tasks").select("*").eq("id", task_id).execute()
+            return resp.data[0] if resp.data else None
+        except Exception as e:
+            raise ValueError(f"Error retrieving roadmap task: {e}")
+
     def add_roadmap_tasks(self, rows: list[dict]):
         """Inserts many roadmap tasks in a single request."""
         try:
