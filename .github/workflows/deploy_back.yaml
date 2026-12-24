@@ -14,5 +14,5 @@ jobs:
 
     steps:
       - name: Deploy to Render
-        run: |z
-          curl -X POST "${{secrets.RENDER_DEPLOY_HOOK_URL}}"
+        run: |
+          curl --fail -sS -X POST "${{secrets.RENDER_DEPLOY_HOOK_URL}}"
