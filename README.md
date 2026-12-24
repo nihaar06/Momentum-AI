@@ -6,9 +6,7 @@ A FastAPI-powered backend for AI-driven learning roadmap generation and task man
 
 ## Production API Base URL
 
-> **Hosted on Render**
->
-> Replace the placeholder below with your actual Render service URL (from the Render dashboard).
+> **Hosted on Render.** Render deploys `main` automatically once the GitHub CI checks pass.
 
 ```text
 https://momentum-ai-fb1g.onrender.com
