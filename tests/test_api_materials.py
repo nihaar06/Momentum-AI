@@ -8,6 +8,8 @@ import api
 from src.auth import get_current_user_id
 from src.services import materials
 
+REAL_ASSERT_PUBLIC_HOST = materials._assert_public_host
+
 ALICE = "11111111-1111-1111-1111-111111111111"
 BOB = "22222222-2222-2222-2222-222222222222"
 ROADMAP = 1
@@ -32,6 +34,7 @@ def env(monkeypatch):
     monkeypatch.setattr(materials, "op", op)
     monkeypatch.setattr(materials, "ingest_file", MagicMock())
     monkeypatch.setattr(materials, "ingest_url", MagicMock())
+    monkeypatch.setattr(materials, "_assert_public_host", MagicMock())  # no DNS in tests
     yield ss, op
     api.app.dependency_overrides.clear()
 
@@ -112,6 +115,16 @@ def test_add_url(env):
 def test_add_url_rejects_non_http(env):
     resp = client_as(ALICE).post(f"/roadmap/{ROADMAP}/documents/url", json={"url": "ftp://example.com/file"})
     assert resp.status_code == 422
+    materials.ingest_url.assert_not_called()
+
+
+def test_add_url_rejects_private_address_without_saving(env, monkeypatch):
+    _, op = env
+    monkeypatch.setattr(materials, "_assert_public_host", REAL_ASSERT_PUBLIC_HOST)
+    resp = client_as(ALICE).post(f"/roadmap/{ROADMAP}/documents/url", json={"url": "http://localhost:8000"})
+    assert resp.status_code == 422
+    assert "not a public website" in resp.json()["detail"]
+    op.create_document.assert_not_called()
     materials.ingest_url.assert_not_called()
 
 
