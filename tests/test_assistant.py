@@ -45,7 +45,7 @@ def env(monkeypatch):
     rag.retrieve.return_value = [chunk(1, 3, "ORDER BY"), chunk(2, 1, "INNER JOIN")]
     monkeypatch.setattr(assistant, "rag", rag)
 
-    chat = MagicMock(return_value="Joins start in week 2 [1].")
+    chat = MagicMock(return_value="Joins start in week 2 [2].")
     monkeypatch.setattr(assistant, "_chat", chat)
     return op, rag, chat
 
@@ -92,15 +92,19 @@ def test_answer_uses_inferred_focus_and_cites_sources(env):
     assert result["focus"] == {"week_number": 1, "day_number": 3, "inferred": True}
     assert result["retrieval"] == "ok"
 
-    # The week 1 day 3 chunk is the focus itself, so only the join chunk is a source.
-    assert [s["title"] for s in result["sources"]] == ["Roadmap · Week 2, Day 1"]
-    assert result["sources"][0]["n"] == 1 and result["sources"][0]["cited"] is True
+    # The focus task is source [1]; its retrieved chunk is a duplicate and is dropped.
+    assert [s["title"] for s in result["sources"]] == ["Roadmap · Week 1, Day 3", "Roadmap · Week 2, Day 1"]
+    assert [s["n"] for s in result["sources"]] == [1, 2]
+    assert [s["in_focus"] for s in result["sources"]] == [True, False]
+    assert [s["cited"] for s in result["sources"]] == [False, True]
+    # Prompt-only fields are not returned.
+    assert "task_text" not in result["sources"][0]
 
     prompt = prompt_of(chat)
     assert "## Current focus: Week 1, Day 3" in prompt
-    assert "- [ ] ORDER BY" in prompt
+    assert "[1] [ ] ORDER BY" in prompt
     assert "Progress: 2/4 tasks completed" in prompt
-    assert "[1] Roadmap · Week 2, Day 1\nINNER JOIN" in prompt
+    assert "[2] Roadmap · Week 2, Day 1\nINNER JOIN" in prompt
 
 
 def test_whole_week_focus_lists_days_and_excludes_that_weeks_chunks(env):
@@ -109,10 +113,12 @@ def test_whole_week_focus_lists_days_and_excludes_that_weeks_chunks(env):
     result = assistant.ai_assistant(USER, 1, "Summarize this week", week_number=1)
 
     assert result["focus"] == {"week_number": 1, "day_number": None, "inferred": False}
-    assert [s["week_number"] for s in result["sources"]] == [2]
+    # Week 1's three tasks are focus sources; only the week 2 chunk is retrieved.
+    assert [(s["week_number"], s["in_focus"]) for s in result["sources"]] == [
+        (1, True), (1, True), (1, True), (2, False)]
     prompt = prompt_of(chat)
     assert "## Current focus: Week 1 (all days)" in prompt
-    assert "- [x] Day 1: SELECT basics" in prompt
+    assert "[1] [x] Day 1: SELECT basics" in prompt
 
 
 def test_embeddings_unavailable_still_answers(env):
@@ -121,7 +127,8 @@ def test_embeddings_unavailable_still_answers(env):
     result = assistant.ai_assistant(USER, 1, "What should I do today?")
 
     assert result["retrieval"] == "unavailable"
-    assert result["sources"] == []
+    # Today's task is still citable without embeddings.
+    assert [s["title"] for s in result["sources"]] == ["Roadmap · Week 1, Day 3"]
     assert "(no additional passages were retrieved)" in prompt_of(chat)
 
 
@@ -143,7 +150,17 @@ def test_uncited_sources_are_flagged(env):
     _, _, chat = env
     chat.return_value = "Keep going with ORDER BY today."
     result = assistant.ai_assistant(USER, 1, "What now?")
-    assert [s["cited"] for s in result["sources"]] == [False]
+    assert [s["cited"] for s in result["sources"]] == [False, False]
+
+
+def test_today_question_can_cite_the_focus_task(env):
+    _, rag, chat = env
+    rag.retrieve.return_value = []
+    chat.return_value = "Today, practise ORDER BY [1]."
+    result = assistant.ai_assistant(USER, 1, "What should I focus on today?")
+    source = result["sources"][0]
+    assert source["cited"] is True and source["in_focus"] is True
+    assert "Task: ORDER BY" in source["content"]
 
 
 def test_cited_numbers_parsing():

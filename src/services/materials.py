@@ -192,6 +192,15 @@ def validate_url(url: str) -> str:
     return parsed.geturl()
 
 
+def validate_public_url(url: str) -> str:
+    """validate_url plus the public-address check, so an obviously internal
+    link is refused at once instead of being saved as a failed material.
+    fetch_url checks again on every request and redirect."""
+    url = validate_url(url)
+    _assert_public_host(urlparse(url).hostname)
+    return url
+
+
 def fetch_url(url: str) -> tuple[str | None, list[Page]]:
     """Downloads a page (HTML, plain text or PDF) and returns (title, pages)."""
     current = validate_url(url)

@@ -4,6 +4,7 @@ from dotenv import load_dotenv
 import pandas as pd
 from datetime import datetime,timedelta,timezone
 import json
+import threading
 import sys
 sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from config import SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
@@ -23,7 +24,26 @@ if url == 'your_supabase_url_here' or key in {'your_supabase_anon_key_here', 'yo
     print("⚠️  WARNING: Please configure your Supabase credentials in config.py or set environment variables")
     print("   SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY")
 
-sb:Client = create_client(url, key)
+# One client per thread. FastAPI runs sync endpoints in a thread pool, and the
+# Supabase client's HTTP/2 connection is not thread-safe: shared between
+# threads, simultaneous requests fail with "httpx.ReadError: [Errno 11]".
+_local = threading.local()
+
+
+def _client() -> Client:
+    client = getattr(_local, "client", None)
+    if client is None:
+        client = _local.client = create_client(url, key)
+    return client
+
+
+class _ThreadLocalClient:
+    """Looks like a supabase Client; forwards to this thread's own client."""
+    def __getattr__(self, name):
+        return getattr(_client(), name)
+
+
+sb: Client = _ThreadLocalClient()  # type: ignore[assignment]
 
 
 class ops:
@@ -340,7 +360,7 @@ class ops:
                 sb.table("roadmap_tasks")
                 .select("*")
                 .eq("roadmap_id", roadmap_id)
-                .order("week_number,day_number")
+                .order("week_number").order("day_number").order("created_at").order("id").order("created_at").order("id")
                 .execute()
             )
             return resp.data or []
@@ -354,7 +374,7 @@ class ops:
                 .select("*")
                 .eq("roadmap_id", roadmap_id)
                 .eq("week_number", week_number)
-                .order("day_number")
+                .order("day_number").order("created_at").order("id")
                 .execute()
             )
             return resp.data or []
@@ -363,7 +383,7 @@ class ops:
         
     def get_roadmap_tasks_by_day(self, roadmap_id: int, week_number: int, day_number: int):
         try:
-            resp=sb.table("roadmap_tasks").select("*").eq("roadmap_id",roadmap_id).eq("week_number",week_number).eq("day_number",day_number).order("day_number").execute()
+            resp=sb.table("roadmap_tasks").select("*").eq("roadmap_id",roadmap_id).eq("week_number",week_number).eq("day_number",day_number).order("day_number").order("created_at").order("id").execute()
             return resp.data or []
         except Exception as e:
             raise ValueError(f"Error retrieving roadmap tasks for week {week_number} day {day_number}:{e}")

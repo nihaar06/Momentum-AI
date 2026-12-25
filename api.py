@@ -220,7 +220,7 @@ def add_url_document(roadmap_id: int, req: AddUrlRequest, background_tasks: Back
     require_roadmap(roadmap_id, user_id)
     require_room_for_material(roadmap_id, user_id)
     try:
-        url = materials.validate_url(req.url)
+        url = materials.validate_public_url(req.url)
     except materials.MaterialError as e:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e))
 
