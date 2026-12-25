@@ -1,4 +1,4 @@
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, status
+from fastapi import BackgroundTasks, Depends, FastAPI, File, HTTPException, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from uuid import UUID
@@ -13,6 +13,7 @@ from src.auth import get_current_user_id
 from src.services.ai_roadmap_assistant import ai_roadmap_assistant
 from src.services.services import services
 from src.services.rag import index_roadmap_tasks_safely
+from src.services import materials
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger(__name__)
@@ -52,6 +53,9 @@ class AssistantRequest(BaseModel):
     week_number: int | None = Field(default=None, ge=1)
     day_number: int | None = Field(default=None, ge=1)
 
+class AddUrlRequest(BaseModel):
+    url: str = Field(min_length=10, max_length=2000)
+
 # --- Helpers ---
 
 def require_roadmap(roadmap_id: int, user_id: str) -> dict:
@@ -82,7 +86,13 @@ def list_roadmaps(user_id: str = Depends(get_current_user_id)):
 @app.delete("/roadmap/{roadmap_id}")
 def delete_roadmap(roadmap_id: int, user_id: str = Depends(get_current_user_id)):
     require_roadmap(roadmap_id, user_id)
+    # Rows cascade in the database; uploaded files in Storage do not.
+    paths = [d["storage_path"] for d in materials.op.list_documents(user_id, roadmap_id) if d.get("storage_path")]
     ss.delete_roadmap(roadmap_id, user_id)
+    try:
+        materials.op.remove_materials(paths)
+    except ValueError:
+        log.exception("Could not remove stored files of roadmap %s", roadmap_id)
     return {"success": True}
 
 @app.get("/roadmap/{roadmap_id}/weeks")
@@ -145,6 +155,99 @@ def ask_assistant(req: AssistantRequest, user_id: str = Depends(get_current_user
     except Exception:
         log.exception("Assistant failed for roadmap %s", req.roadmap_id)
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "The assistant is unavailable right now")
+
+# --- Materials (phase 2 RAG): files and links the assistant can search ---
+
+PUBLIC_DOCUMENT_FIELDS = ("document_id", "roadmap_id", "title", "source_type", "source_url",
+                          "status", "error", "chunk_count", "created_at")
+
+def public_document(doc: dict) -> dict:
+    return {k: doc.get(k) for k in PUBLIC_DOCUMENT_FIELDS}
+
+def require_room_for_material(roadmap_id: int, user_id: str) -> None:
+    if len(materials.list_materials(user_id, roadmap_id)) >= materials.MAX_DOCUMENTS_PER_ROADMAP:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"A roadmap can have at most {materials.MAX_DOCUMENTS_PER_ROADMAP} materials. Delete one first.",
+        )
+
+@app.get("/roadmap/{roadmap_id}/documents")
+def list_documents(roadmap_id: int, user_id: str = Depends(get_current_user_id)):
+    require_roadmap(roadmap_id, user_id)
+    return [public_document(d) for d in materials.list_materials(user_id, roadmap_id)]
+
+@app.post("/roadmap/{roadmap_id}/documents", status_code=status.HTTP_201_CREATED)
+def upload_document(roadmap_id: int, background_tasks: BackgroundTasks,
+                    file: UploadFile = File(...), user_id: str = Depends(get_current_user_id)):
+    require_roadmap(roadmap_id, user_id)
+    require_room_for_material(roadmap_id, user_id)
+
+    data = file.file.read(materials.MAX_FILE_BYTES + 1)
+    if len(data) > materials.MAX_FILE_BYTES:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "Files can be at most 10 MB.")
+    filename = (file.filename or "upload").strip()[:200]
+    try:
+        source_type = materials.detect_file_type(filename, data)
+    except materials.MaterialError as e:
+        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, str(e))
+
+    path = materials.storage_path(user_id, roadmap_id, filename)
+    try:
+        materials.op.upload_material(path, data, materials.CONTENT_TYPES[source_type])
+    except ValueError:
+        log.exception("Upload to storage failed")
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Could not store the file. Please try again.")
+
+    try:
+        document = materials.op.create_document({
+            "user_id": user_id,
+            "roadmap_id": roadmap_id,
+            "title": filename,
+            "source_type": source_type,
+            "storage_path": path,
+            "status": "processing",
+        })
+    except ValueError:
+        materials.op.remove_materials([path])   # don't leave an orphaned file
+        raise
+    # Extract, chunk and embed after responding; the client polls the list.
+    background_tasks.add_task(materials.ingest_file, document, data)
+    return public_document(document)
+
+@app.post("/roadmap/{roadmap_id}/documents/url", status_code=status.HTTP_201_CREATED)
+def add_url_document(roadmap_id: int, req: AddUrlRequest, background_tasks: BackgroundTasks,
+                     user_id: str = Depends(get_current_user_id)):
+    require_roadmap(roadmap_id, user_id)
+    require_room_for_material(roadmap_id, user_id)
+    try:
+        url = materials.validate_url(req.url)
+    except materials.MaterialError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e))
+
+    document = materials.op.create_document({
+        "user_id": user_id,
+        "roadmap_id": roadmap_id,
+        "title": url[:200],   # replaced by the page's <title> once fetched
+        "source_type": "url",
+        "source_url": url,
+        "status": "processing",
+    })
+    background_tasks.add_task(materials.ingest_url, document)
+    return public_document(document)
+
+@app.delete("/documents/{document_id}")
+def delete_document(document_id: int, user_id: str = Depends(get_current_user_id)):
+    document = materials.op.get_document(document_id)
+    # The task index is internal: it is rebuilt automatically, not deleted by users.
+    if not document or document["user_id"] != user_id or document["source_type"] == "roadmap_task":
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Material not found")
+    materials.op.delete_document(document_id)   # chunks cascade
+    if document.get("storage_path"):
+        try:
+            materials.op.remove_materials([document["storage_path"]])
+        except ValueError:
+            log.exception("Could not remove stored file of document %s", document_id)
+    return {"success": True}
 
 @app.get("/health")
 def health():

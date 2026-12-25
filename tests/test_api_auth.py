@@ -28,6 +28,9 @@ def fake_ss(monkeypatch):
     monkeypatch.setattr(api, "ss", ss)
     monkeypatch.setattr(api, "ai_roadmap_assistant", MagicMock(return_value={"response": "answer"}))
     monkeypatch.setattr(api, "index_roadmap_tasks_safely", MagicMock())
+    materials_op = MagicMock()
+    materials_op.list_documents.return_value = []
+    monkeypatch.setattr(api.materials, "op", materials_op)
     return ss
 
 
