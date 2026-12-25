@@ -161,6 +161,48 @@ def chunk_text(text: str, size: int = CHUNK_CHARS, overlap: int = OVERLAP_CHARS)
     return chunks
 
 
+_HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
+
+
+def chunk_markdown(text: str) -> list[dict]:
+    """Chunks Markdown section by section. Each chunk starts with its heading
+    path ("Guide > Joins"), so it is about one topic and embeds clearly; a
+    whole file as one chunk mixes topics and matches every question weakly."""
+    sections: list[tuple[str, str]] = []   # (heading path, body)
+    path: list[tuple[int, str]] = []
+    body: list[str] = []
+    in_code = False
+
+    def flush():
+        text = "\n".join(body).strip()
+        if text:
+            sections.append((" > ".join(h for _, h in path), text))
+
+    for line in text.splitlines():
+        if line.lstrip().startswith("```"):
+            in_code = not in_code
+        match = None if in_code else _HEADING.match(line)
+        if match:
+            flush()
+            body = []
+            level = len(match.group(1))
+            path = [(lv, h) for lv, h in path if lv < level] + [(level, match.group(2).strip())]
+        else:
+            body.append(line)
+    flush()
+
+    if not sections:
+        return chunk_pages([(None, text)])
+    out = []
+    for heading, section_text in sections:
+        for content in chunk_text(section_text):
+            chunk = {"content": f"{heading}\n\n{content}" if heading else content, "metadata": {}}
+            if heading:
+                chunk["metadata"]["section"] = heading.split(" > ")[-1][:120]
+            out.append(chunk)
+    return out
+
+
 def chunk_pages(pages: list[Page]) -> list[dict]:
     """Chunks per page, so every chunk can cite its exact page."""
     out = []
@@ -243,8 +285,7 @@ def fetch_url(url: str) -> tuple[str | None, list[Page]]:
 
 # --- ingestion ----------------------------------------------------------
 
-def _store_chunks(document: dict, title: str, pages: list[Page]) -> int:
-    chunks = chunk_pages(pages)
+def _store_chunks(document: dict, title: str, chunks: list[dict]) -> int:
     if not chunks:
         raise MaterialError("No text could be extracted.")
     if len(chunks) > MAX_CHUNKS_PER_DOCUMENT:
@@ -281,8 +322,13 @@ def _fail(document: dict, error: Exception) -> None:
 def ingest_file(document: dict, data: bytes) -> None:
     """Background task: extract, chunk and embed an uploaded file."""
     try:
-        pages = extract_pdf(data) if document["source_type"] == "pdf" else extract_plain(data)
-        count = _store_chunks(document, document["title"], pages)
+        if document["source_type"] == "pdf":
+            chunks = chunk_pages(extract_pdf(data))
+        elif document["source_type"] == "md":
+            chunks = chunk_markdown(extract_plain(data)[0][1])
+        else:
+            chunks = chunk_pages(extract_plain(data))
+        count = _store_chunks(document, document["title"], chunks)
         op.update_document(document["document_id"], {"status": "ready", "chunk_count": count, "error": None})
         log.info("Ingested document %s: %d chunks", document["document_id"], count)
     except Exception as e:
@@ -296,7 +342,7 @@ def ingest_url(document: dict) -> None:
     try:
         page_title, pages = fetch_url(document["source_url"])
         title = (page_title or document["title"])[:200]
-        count = _store_chunks(document, title, pages)
+        count = _store_chunks(document, title, chunk_pages(pages))
         op.update_document(document["document_id"],
                            {"status": "ready", "chunk_count": count, "title": title, "error": None})
         log.info("Ingested URL document %s: %d chunks", document["document_id"], count)

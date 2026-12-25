@@ -304,3 +304,41 @@ def test_requests_send_the_configured_user_agent(web, monkeypatch):
     monkeypatch.setattr(materials, "_transport", httpx.MockTransport(handler))
     materials.fetch_url("https://docs.example.com/page")
     assert seen["ua"] == "TestAgent/1.0 (contact@example.org)"
+
+
+# --- Markdown sections ------------------------------------------------------
+
+GUIDE = """# SQL Style Guide
+
+## The Kestrel Rule
+Never use SELECT * in production.
+
+## Joins
+Always LEFT JOIN onto the calendar table.
+
+### Example
+```sql
+# not a heading inside code
+SELECT a FROM t
+```
+"""
+
+
+def test_markdown_is_chunked_per_section_with_heading_path():
+    chunks = materials.chunk_markdown(GUIDE)
+    assert [c["metadata"]["section"] for c in chunks] == ["The Kestrel Rule", "Joins", "Example"]
+    assert chunks[0]["content"] == "SQL Style Guide > The Kestrel Rule\n\nNever use SELECT * in production."
+    assert chunks[2]["content"].startswith("SQL Style Guide > Joins > Example\n\n```sql")
+    assert "# not a heading inside code" in chunks[2]["content"]
+
+
+def test_markdown_without_headings_falls_back_to_plain_chunks():
+    assert materials.chunk_markdown("Just a note.") == [{"content": "Just a note.", "metadata": {}}]
+
+
+def test_ingest_markdown_stores_one_chunk_per_section(pipeline):
+    op, _ = pipeline
+    materials.ingest_file(document("md", title="guide.md"), GUIDE.encode())
+    rows = op.add_document_chunks.call_args.args[0]
+    assert len(rows) == 3
+    op.update_document.assert_called_with(5, {"status": "ready", "chunk_count": 3, "error": None})

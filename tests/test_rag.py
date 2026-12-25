@@ -131,3 +131,28 @@ def test_unknown_provider_is_an_embedding_error(monkeypatch):
     with pytest.raises(embeddings.EmbeddingError, match="Unknown"):
         embeddings.embed_texts(["hello"])
     embeddings._client.cache_clear()
+
+
+# --- balanced retrieval -------------------------------------------------------
+
+def _c(kind, sim):
+    return {"source_type": kind, "similarity": sim, "content": f"{kind}-{sim}"}
+
+
+def test_materials_keep_their_slots_when_tasks_score_higher():
+    candidates = [_c("roadmap_task", 0.9 - i / 100) for i in range(10)] + [_c("md", 0.4), _c("pdf", 0.35)]
+    picked = rag.select_balanced(candidates, max_materials=4, max_tasks=3)
+    kinds = [c["source_type"] for c in picked]
+    assert kinds.count("roadmap_task") == 3
+    assert {"md", "pdf"} <= set(kinds)
+    assert [c["similarity"] for c in picked] == sorted((c["similarity"] for c in picked), reverse=True)
+
+
+def test_retrieve_asks_for_a_candidate_pool(monkeypatch):
+    op = MagicMock()
+    op.match_chunks.return_value = [_c("md", 0.5)] * 6 + [_c("roadmap_task", 0.6)] * 6
+    monkeypatch.setattr(rag, "op", op)
+    monkeypatch.setattr(embeddings, "embed_query", lambda q: [0.0] * 3)
+    picked = rag.retrieve("u", 1, "q")
+    assert op.match_chunks.call_args.args[3] == rag.CANDIDATE_POOL
+    assert len(picked) == rag.MAX_MATERIAL_CHUNKS + rag.MAX_TASK_CHUNKS
