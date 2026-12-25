@@ -165,3 +165,10 @@ def test_today_question_can_cite_the_focus_task(env):
 
 def test_cited_numbers_parsing():
     assert assistant.cited_numbers("See [1] and [2, 3]. Not [x] or [].") == {1, 2, 3}
+
+
+def test_source_title_shows_page_or_section():
+    pdf = {"source_type": "pdf", "title": "Notes.pdf", "metadata": {"page": 2}}
+    md = {"source_type": "md", "title": "guide.md", "metadata": {"section": "Joins"}}
+    assert assistant._source_title(pdf) == "Notes.pdf · p. 2"
+    assert assistant._source_title(md) == "guide.md · Joins"

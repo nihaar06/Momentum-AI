@@ -18,7 +18,12 @@ op = ops()
 TASK_INDEX_TITLE = "Roadmap tasks"
 # A 'processing' index older than this is assumed to have crashed mid-build.
 STALE_AFTER = timedelta(minutes=5)
-DEFAULT_K = 6
+# Retrieval keeps separate slots for the user's materials and for roadmap
+# tasks. A roadmap has ~60 task chunks; with one shared top-k, tasks crowded
+# uploaded materials out of mixed questions.
+MAX_MATERIAL_CHUNKS = 4
+MAX_TASK_CHUNKS = 3
+CANDIDATE_POOL = 30
 # Below this cosine similarity a chunk is almost never relevant for
 # text-embedding-3-small; it keeps unrelated tasks out of the prompt.
 MIN_SIMILARITY = 0.25
@@ -110,8 +115,20 @@ def index_roadmap_tasks_safely(user_id: str, roadmap_id: int) -> None:
         log.exception("Indexing tasks for roadmap %s failed", roadmap_id)
 
 
-def retrieve(user_id: str, roadmap_id: int, question: str, k: int = DEFAULT_K) -> list[dict]:
-    """Top-k chunks of this user's roadmap most similar to the question.
-    Raises embeddings.EmbeddingError when embeddings are unavailable."""
+def retrieve(user_id: str, roadmap_id: int, question: str,
+             max_materials: int = MAX_MATERIAL_CHUNKS, max_tasks: int = MAX_TASK_CHUNKS) -> list[dict]:
+    """The chunks of this user's roadmap most similar to the question: up to
+    max_materials from uploaded materials and up to max_tasks roadmap tasks,
+    ordered by similarity. Raises embeddings.EmbeddingError when embeddings
+    are unavailable."""
     query_vector = embeddings.embed_query(question)
-    return op.match_chunks(query_vector, user_id, roadmap_id, k, MIN_SIMILARITY)
+    candidates = op.match_chunks(query_vector, user_id, roadmap_id, CANDIDATE_POOL, MIN_SIMILARITY)
+    return select_balanced(candidates, max_materials, max_tasks)
+
+
+def select_balanced(candidates: list[dict], max_materials: int, max_tasks: int) -> list[dict]:
+    """Best materials and best tasks, each within its own quota."""
+    ranked = sorted(candidates, key=lambda c: c.get("similarity", 0.0), reverse=True)
+    tasks = [c for c in ranked if c.get("source_type") == "roadmap_task"][:max_tasks]
+    materials = [c for c in ranked if c.get("source_type") != "roadmap_task"][:max_materials]
+    return sorted(tasks + materials, key=lambda c: c.get("similarity", 0.0), reverse=True)
