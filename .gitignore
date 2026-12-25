@@ -34,3 +34,6 @@ yarn-error.log*
 # OS
 .DS_Store
 Thumbs.db
+
+# Personal interview notes (local only)
+interview-notes/

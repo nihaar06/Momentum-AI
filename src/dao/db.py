@@ -488,3 +488,44 @@ class ops:
             return resp.data or []
         except Exception as e:
             raise ValueError(f"Error searching document chunks: {e}")
+
+    def get_document(self, document_id: int):
+        try:
+            resp = sb.table("documents").select("*").eq("document_id", document_id).execute()
+            return resp.data[0] if resp.data else None
+        except Exception as e:
+            raise ValueError(f"Error retrieving document: {e}")
+
+    def list_documents(self, user_id: str, roadmap_id: int):
+        """All documents of a roadmap, newest first (including the task index)."""
+        try:
+            resp = (
+                sb.table("documents")
+                .select("*")
+                .eq("user_id", user_id)
+                .eq("roadmap_id", roadmap_id)
+                .order("created_at", desc=True)
+                .execute()
+            )
+            return resp.data or []
+        except Exception as e:
+            raise ValueError(f"Error listing documents: {e}")
+
+    ###STORAGE: uploaded materials###
+    MATERIALS_BUCKET = "roadmap-materials"
+
+    def upload_material(self, path: str, data: bytes, content_type: str):
+        try:
+            sb.storage.from_(self.MATERIALS_BUCKET).upload(
+                path, data, {"content-type": content_type, "upsert": "false"}
+            )
+        except Exception as e:
+            raise ValueError(f"Error uploading material: {e}")
+
+    def remove_materials(self, paths: list[str]):
+        if not paths:
+            return
+        try:
+            sb.storage.from_(self.MATERIALS_BUCKET).remove(paths)
+        except Exception as e:
+            raise ValueError(f"Error removing materials: {e}")
