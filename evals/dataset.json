@@ -1,0 +1,72 @@
+{
+  "description": "Retrieval evaluation set for Momentum AI. Materials are in evals/materials; facts in them are invented so a hit can only come from the upload. Each question's `expect` is a phrase that appears in the passage that should be retrieved (any chunk containing it counts). `kind` groups questions: exact = names a code or identifier; paraphrase = same meaning, different words; task = about the roadmap plan.",
+  "roadmap": {
+    "description": "EVAL - SQL for analytics",
+    "duration_weeks": 2,
+    "daily_hours": 1,
+    "level": "beginner"
+  },
+  "materials": [
+    {"file": "nimbus-sql-style-guide.md", "source_type": "md"},
+    {"file": "window-functions-notes.md", "source_type": "md"},
+    {"file": "warehouse-runbook.md", "source_type": "md"},
+    {"file": "indexing-notes.txt", "source_type": "txt"}
+  ],
+  "tasks": [
+    {"week": 1, "day": 1, "goal": "Query single tables confidently", "text": "Write SELECT queries that return chosen columns from one table", "category": "practice", "effort": "light"},
+    {"week": 1, "day": 1, "goal": "Query single tables confidently", "text": "Read about how a relational table stores rows and columns", "category": "reading", "effort": "light"},
+    {"week": 1, "day": 2, "goal": "Query single tables confidently", "text": "Filter rows with WHERE, AND, OR and IN", "category": "practice", "effort": "medium"},
+    {"week": 1, "day": 2, "goal": "Query single tables confidently", "text": "Sort results with ORDER BY and limit them with LIMIT", "category": "practice", "effort": "light"},
+    {"week": 1, "day": 3, "goal": "Query single tables confidently", "text": "Summarise data with COUNT, SUM and AVG", "category": "practice", "effort": "medium"},
+    {"week": 1, "day": 3, "goal": "Query single tables confidently", "text": "Group rows with GROUP BY and filter groups with HAVING", "category": "practice", "effort": "deep"},
+    {"week": 1, "day": 4, "goal": "Query single tables confidently", "text": "Handle missing values with NULL, COALESCE and IS NULL", "category": "reading", "effort": "medium"},
+    {"week": 1, "day": 4, "goal": "Query single tables confidently", "text": "Clean text columns with LOWER, TRIM and string concatenation", "category": "practice", "effort": "light"},
+    {"week": 1, "day": 5, "goal": "Query single tables confidently", "text": "Work with dates using DATE_TRUNC and intervals", "category": "practice", "effort": "medium"},
+    {"week": 1, "day": 5, "goal": "Query single tables confidently", "text": "Review the week by rewriting three earlier queries from memory", "category": "revision", "effort": "light"},
+    {"week": 2, "day": 1, "goal": "Combine tables and analyse trends", "text": "Combine two tables with INNER JOIN on a shared key", "category": "practice", "effort": "medium"},
+    {"week": 2, "day": 1, "goal": "Combine tables and analyse trends", "text": "Read how LEFT JOIN keeps rows without a match", "category": "reading", "effort": "light"},
+    {"week": 2, "day": 2, "goal": "Combine tables and analyse trends", "text": "Practise subqueries in WHERE and FROM", "category": "practice", "effort": "deep"},
+    {"week": 2, "day": 2, "goal": "Combine tables and analyse trends", "text": "Rewrite a subquery as a common table expression with WITH", "category": "practice", "effort": "medium"},
+    {"week": 2, "day": 3, "goal": "Combine tables and analyse trends", "text": "Learn window functions such as ROW_NUMBER and RANK", "category": "reading", "effort": "deep"},
+    {"week": 2, "day": 3, "goal": "Combine tables and analyse trends", "text": "Practise window functions on a sales table", "category": "practice", "effort": "deep"},
+    {"week": 2, "day": 4, "goal": "Combine tables and analyse trends", "text": "Create indexes and compare query speed before and after", "category": "practice", "effort": "medium"},
+    {"week": 2, "day": 4, "goal": "Combine tables and analyse trends", "text": "Insert, update and delete rows safely inside a transaction", "category": "practice", "effort": "medium"},
+    {"week": 2, "day": 5, "goal": "Combine tables and analyse trends", "text": "Build a small revenue report that joins orders and customers", "category": "project", "effort": "deep"},
+    {"week": 2, "day": 5, "goal": "Combine tables and analyse trends", "text": "Present the report and list three things to learn next", "category": "revision", "effort": "light"}
+  ],
+  "questions": [
+    {"q": "What does error WH-4012 mean?", "expect": "WH-4012", "kind": "exact"},
+    {"q": "How do I fix WH-5003?", "expect": "WH-5003", "kind": "exact"},
+    {"q": "Which style guide version is ORCHID-12?", "expect": "ORCHID-12", "kind": "exact"},
+    {"q": "What should I do about error 23505?", "expect": "error 23505", "kind": "exact"},
+    {"q": "What does the Heron linter reject?", "expect": "Heron", "kind": "exact"},
+    {"q": "When should I use nmb_calendar?", "expect": "nmb_calendar", "kind": "exact"},
+    {"q": "What does release_slots do?", "expect": "release_slots", "kind": "exact"},
+    {"q": "What does INCLUDE do in an index?", "expect": "INCLUDE (total)", "kind": "exact"},
+    {"q": "When is DENSE_RANK better than RANK?", "expect": "DENSE_RANK()", "kind": "exact"},
+    {"q": "What happens at 02:30 UTC?", "expect": "02:30 UTC", "kind": "exact"},
+    {"q": "What is pg_stat_user_indexes useful for?", "expect": "pg_stat_user_indexes", "kind": "exact"},
+    {"q": "Can I fetch all columns with a star in production?", "expect": "Kestrel Rule says", "kind": "paraphrase"},
+    {"q": "Who has to look at a really long query before it is merged?", "expect": "37 lines", "kind": "paraphrase"},
+    {"q": "How do I number the rows inside each group?", "expect": "sequential integer", "kind": "paraphrase"},
+    {"q": "How can I compare a row with the one before it?", "expect": "LAG(column)", "kind": "paraphrase"},
+    {"q": "How do I compute a cumulative sum?", "expect": "UNBOUNDED PRECEDING", "kind": "paraphrase"},
+    {"q": "What should I do if the replica falls behind?", "expect": "read replica lags", "kind": "paraphrase"},
+    {"q": "Which index type suits JSON documents and text search?", "expect": "GIN indexes are built", "kind": "paraphrase"},
+    {"q": "How can I see how long each step of a query really takes?", "expect": "EXPLAIN ANALYZE actually runs", "kind": "paraphrase"},
+    {"q": "How should date columns be named?", "expect": "end in `_on`", "kind": "paraphrase"},
+    {"q": "Our team ran out of warehouse capacity for queries, what now?", "expect": "run out of query slots", "kind": "paraphrase"},
+    {"q": "How do I stop a retried import from inserting the same order twice?", "expect": "ON CONFLICT", "kind": "paraphrase"},
+    {"q": "When is an index that only covers some rows a good idea?", "expect": "partial index only covers", "kind": "paraphrase"},
+    {"q": "When do I learn about joining two tables?", "expect": "Task: Combine two tables with INNER JOIN", "kind": "task"},
+    {"q": "Which day covers grouping rows and filtering groups?", "expect": "Task: Group rows with GROUP BY", "kind": "task"},
+    {"q": "When will I practise subqueries?", "expect": "Task: Practise subqueries", "kind": "task"},
+    {"q": "When do I start working on indexes?", "expect": "Task: Create indexes", "kind": "task"},
+    {"q": "When do I deal with NULL values?", "expect": "Task: Handle missing values", "kind": "task"}
+  ],
+  "off_topic": [
+    "Give me a sourdough bread recipe",
+    "Who won the football World Cup in 2018?",
+    "How do I tune a guitar?"
+  ]
+}

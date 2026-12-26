@@ -509,6 +509,24 @@ class ops:
         except Exception as e:
             raise ValueError(f"Error searching document chunks: {e}")
 
+    def match_chunks_hybrid(self, query_embedding: list[float], query_text: str, user_id: str,
+                            roadmap_id: int, match_count: int = 30, min_similarity: float = 0.25,
+                            keyword_min_similarity: float = 0.15):
+        """Vector + keyword search fused by rank (see match_chunks_hybrid in schema.sql)."""
+        try:
+            resp = sb.rpc("match_chunks_hybrid", {
+                "query_embedding": query_embedding,
+                "query_text": query_text,
+                "p_user_id": user_id,
+                "p_roadmap_id": roadmap_id,
+                "match_count": match_count,
+                "min_similarity": min_similarity,
+                "keyword_min_similarity": keyword_min_similarity,
+            }).execute()
+            return resp.data or []
+        except Exception as e:
+            raise ValueError(f"Error in hybrid search: {e}")
+
     def get_document(self, document_id: int):
         try:
             resp = sb.table("documents").select("*").eq("document_id", document_id).execute()

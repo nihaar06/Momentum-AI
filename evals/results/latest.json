@@ -1,0 +1,436 @@
+{
+ "rows": [
+  {
+   "q": "What does error WH-4012 mean?",
+   "kind": "exact",
+   "expect": "WH-4012",
+   "vector": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Nimbus warehouse runbook > WH-4012: slot quota exceeded"
+   },
+   "hybrid": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Nimbus warehouse runbook > WH-4012: slot quota exceeded"
+   }
+  },
+  {
+   "q": "How do I fix WH-5003?",
+   "kind": "exact",
+   "expect": "WH-5003",
+   "vector": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Nimbus warehouse runbook > WH-5003: stale materialized view"
+   },
+   "hybrid": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Nimbus warehouse runbook > WH-5003: stale materialized view"
+   }
+  },
+  {
+   "q": "Which style guide version is ORCHID-12?",
+   "kind": "exact",
+   "expect": "ORCHID-12",
+   "vector": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Nimbus Analytics SQL Style Guide (internal) > Release code"
+   },
+   "hybrid": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Nimbus Analytics SQL Style Guide (internal) > Release code"
+   }
+  },
+  {
+   "q": "What should I do about error 23505?",
+   "kind": "exact",
+   "expect": "error 23505",
+   "vector": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Nimbus warehouse runbook > Duplicate key error 23505"
+   },
+   "hybrid": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Nimbus warehouse runbook > Duplicate key error 23505"
+   }
+  },
+  {
+   "q": "What does the Heron linter reject?",
+   "kind": "exact",
+   "expect": "Heron",
+   "vector": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Nimbus Analytics SQL Style Guide (internal) > The Kestrel Rule"
+   },
+   "hybrid": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Nimbus Analytics SQL Style Guide (internal) > The Kestrel Rule"
+   }
+  },
+  {
+   "q": "When should I use nmb_calendar?",
+   "kind": "exact",
+   "expect": "nmb_calendar",
+   "vector": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Nimbus Analytics SQL Style Guide (internal) > Joins"
+   },
+   "hybrid": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Nimbus Analytics SQL Style Guide (internal) > Joins"
+   }
+  },
+  {
+   "q": "What does release_slots do?",
+   "kind": "exact",
+   "expect": "release_slots",
+   "vector": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Nimbus warehouse runbook > WH-4012: slot quota exceeded"
+   },
+   "hybrid": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Nimbus warehouse runbook > WH-4012: slot quota exceeded"
+   }
+  },
+  {
+   "q": "What does INCLUDE do in an index?",
+   "kind": "exact",
+   "expect": "INCLUDE (total)",
+   "vector": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Indexing notes from the Postgres performance course."
+   },
+   "hybrid": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Indexing notes from the Postgres performance course."
+   }
+  },
+  {
+   "q": "When is DENSE_RANK better than RANK?",
+   "kind": "exact",
+   "expect": "DENSE_RANK()",
+   "vector": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Window functions: my notes > RANK vs DENSE_RANK"
+   },
+   "hybrid": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Window functions: my notes > RANK vs DENSE_RANK"
+   }
+  },
+  {
+   "q": "What happens at 02:30 UTC?",
+   "kind": "exact",
+   "expect": "02:30 UTC",
+   "vector": {
+    "rank": 3,
+    "in_context": true,
+    "top": "Week 2, Day 2"
+   },
+   "hybrid": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Nimbus warehouse runbook > Backups"
+   }
+  },
+  {
+   "q": "What is pg_stat_user_indexes useful for?",
+   "kind": "exact",
+   "expect": "pg_stat_user_indexes",
+   "vector": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Indexing notes from the Postgres performance course."
+   },
+   "hybrid": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Indexing notes from the Postgres performance course."
+   }
+  },
+  {
+   "q": "Can I fetch all columns with a star in production?",
+   "kind": "paraphrase",
+   "expect": "Kestrel Rule says",
+   "vector": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Nimbus Analytics SQL Style Guide (internal) > The Kestrel Rule"
+   },
+   "hybrid": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Nimbus Analytics SQL Style Guide (internal) > The Kestrel Rule"
+   }
+  },
+  {
+   "q": "Who has to look at a really long query before it is merged?",
+   "kind": "paraphrase",
+   "expect": "37 lines",
+   "vector": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Nimbus Analytics SQL Style Guide (internal) > Review threshold"
+   },
+   "hybrid": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Nimbus Analytics SQL Style Guide (internal) > Review threshold"
+   }
+  },
+  {
+   "q": "How do I number the rows inside each group?",
+   "kind": "paraphrase",
+   "expect": "sequential integer",
+   "vector": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Window functions: my notes > ROW_NUMBER"
+   },
+   "hybrid": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Window functions: my notes > ROW_NUMBER"
+   }
+  },
+  {
+   "q": "How can I compare a row with the one before it?",
+   "kind": "paraphrase",
+   "expect": "LAG(column)",
+   "vector": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Window functions: my notes > LAG and LEAD"
+   },
+   "hybrid": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Window functions: my notes > LAG and LEAD"
+   }
+  },
+  {
+   "q": "How do I compute a cumulative sum?",
+   "kind": "paraphrase",
+   "expect": "UNBOUNDED PRECEDING",
+   "vector": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Window functions: my notes > Running totals and frames"
+   },
+   "hybrid": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Window functions: my notes > Running totals and frames"
+   }
+  },
+  {
+   "q": "What should I do if the replica falls behind?",
+   "kind": "paraphrase",
+   "expect": "read replica lags",
+   "vector": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Nimbus warehouse runbook > Replica lag"
+   },
+   "hybrid": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Nimbus warehouse runbook > Replica lag"
+   }
+  },
+  {
+   "q": "Which index type suits JSON documents and text search?",
+   "kind": "paraphrase",
+   "expect": "GIN indexes are built",
+   "vector": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Indexing notes from the Postgres performance course."
+   },
+   "hybrid": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Indexing notes from the Postgres performance course."
+   }
+  },
+  {
+   "q": "How can I see how long each step of a query really takes?",
+   "kind": "paraphrase",
+   "expect": "EXPLAIN ANALYZE actually runs",
+   "vector": {
+    "rank": 9,
+    "in_context": true,
+    "top": "Week 2, Day 4"
+   },
+   "hybrid": {
+    "rank": 2,
+    "in_context": true,
+    "top": "Week 2, Day 4"
+   }
+  },
+  {
+   "q": "How should date columns be named?",
+   "kind": "paraphrase",
+   "expect": "end in `_on`",
+   "vector": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Nimbus Analytics SQL Style Guide (internal) > Naming"
+   },
+   "hybrid": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Nimbus Analytics SQL Style Guide (internal) > Naming"
+   }
+  },
+  {
+   "q": "Our team ran out of warehouse capacity for queries, what now?",
+   "kind": "paraphrase",
+   "expect": "run out of query slots",
+   "vector": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Nimbus warehouse runbook > WH-4012: slot quota exceeded"
+   },
+   "hybrid": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Nimbus warehouse runbook > WH-4012: slot quota exceeded"
+   }
+  },
+  {
+   "q": "How do I stop a retried import from inserting the same order twice?",
+   "kind": "paraphrase",
+   "expect": "ON CONFLICT",
+   "vector": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Nimbus warehouse runbook > Duplicate key error 23505"
+   },
+   "hybrid": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Nimbus warehouse runbook > Duplicate key error 23505"
+   }
+  },
+  {
+   "q": "When is an index that only covers some rows a good idea?",
+   "kind": "paraphrase",
+   "expect": "partial index only covers",
+   "vector": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Indexing notes from the Postgres performance course."
+   },
+   "hybrid": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Indexing notes from the Postgres performance course."
+   }
+  },
+  {
+   "q": "When do I learn about joining two tables?",
+   "kind": "task",
+   "expect": "Task: Combine two tables with INNER JOIN",
+   "vector": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Week 2, Day 1"
+   },
+   "hybrid": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Week 2, Day 1"
+   }
+  },
+  {
+   "q": "Which day covers grouping rows and filtering groups?",
+   "kind": "task",
+   "expect": "Task: Group rows with GROUP BY",
+   "vector": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Week 1, Day 3"
+   },
+   "hybrid": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Week 1, Day 3"
+   }
+  },
+  {
+   "q": "When will I practise subqueries?",
+   "kind": "task",
+   "expect": "Task: Practise subqueries",
+   "vector": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Week 2, Day 2"
+   },
+   "hybrid": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Week 2, Day 2"
+   }
+  },
+  {
+   "q": "When do I start working on indexes?",
+   "kind": "task",
+   "expect": "Task: Create indexes",
+   "vector": {
+    "rank": 2,
+    "in_context": true,
+    "top": "Indexing notes from the Postgres performance course."
+   },
+   "hybrid": {
+    "rank": 2,
+    "in_context": true,
+    "top": "Indexing notes from the Postgres performance course."
+   }
+  },
+  {
+   "q": "When do I deal with NULL values?",
+   "kind": "task",
+   "expect": "Task: Handle missing values",
+   "vector": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Week 1, Day 4"
+   },
+   "hybrid": {
+    "rank": 1,
+    "in_context": true,
+    "top": "Week 1, Day 4"
+   }
+  }
+ ],
+ "noise": {
+  "vector": [
+   0,
+   0,
+   0
+  ],
+  "hybrid": [
+   0,
+   0,
+   0
+  ]
+ }
+}

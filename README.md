@@ -1,318 +1,188 @@
-# Momentum-AI Backend
+# Momentum AI: backend
 
-A FastAPI-powered backend for AI-driven learning roadmap generation and task management. Generates personalized learning plans using OpenAI, manages roadmaps with weekly and daily task breakdowns, and tracks progress through a Supabase database.
+FastAPI backend for **Momentum AI**, an app that turns a learning goal into a
+week-by-week, day-by-day roadmap, tracks progress, and answers questions with a
+**retrieval-augmented (RAG) assistant** grounded in the user's roadmap and the
+learning materials they upload (PDFs, Markdown, text files and web pages).
+
+- **Live app:** https://momentum-ai-frontend.vercel.app (frontend repo: `momentum-ai-frontend`)
+- **API:** https://momentum-ai-fb1g.onrender.com (interactive docs at `/docs`)
+
+Render deploys `main` automatically once the GitHub CI checks pass.
 
 ---
 
-## Production API Base URL
+## Features
 
-> **Hosted on Render.** Render deploys `main` automatically once the GitHub CI checks pass.
+| | |
+|---|---|
+| **Roadmap generation** | An LLM plans the weeks, daily tasks, effort and category from a goal, a duration, a level and daily hours. If any insert fails, the roadmap is rolled back. |
+| **Progress tracking** | Tasks are ticked off with completion times; the frontend builds streaks and a contribution heatmap from them. |
+| **Authentication** | Every endpoint except `/health` requires a Supabase Auth access token, verified with the project's public keys (JWKS, ES256). Users only ever see their own data. |
+| **RAG assistant** | Knows the user's current day (first unfinished task), retrieves the most relevant tasks and material passages, and answers with inline citations `[n]`. |
+| **Learning materials** | Upload PDF, Markdown or text files (≤ 10 MB) or add a web link. Text is extracted, chunked, embedded and searchable within seconds. |
+| **Hybrid search** | Vector similarity plus Postgres full-text search, fused with reciprocal rank fusion. Chosen by a measured evaluation (see [evals/](evals/README.md)). |
 
-```text
-https://momentum-ai-fb1g.onrender.com
+---
+
+## Architecture
+
+```
+Next.js frontend (Vercel) ── Supabase Auth (login, access tokens)
+        │  Authorization: Bearer <token>
+        ▼
+FastAPI backend (Render)
+        │ verifies token via JWKS → user_id
+        ├── Supabase Postgres + pgvector   roadmaps, tasks, documents, chunks
+        ├── Supabase Storage               original uploaded files (private bucket)
+        └── OpenRouter                     chat model (gpt-4o-mini) and embeddings
+                                           (text-embedding-3-small, 1536 dims)
 ```
 
-The frontend (or any API client) should send all requests to this base URL in production.
+### How a question is answered
+
+1. **Focus:** the assistant works out the user's current day from their progress (or uses a week/day given in the request).
+2. **Retrieve:** the question is embedded once and `match_chunks_hybrid` ranks the user's chunks for this roadmap by vector similarity *and* keyword match, fusing both ranks. Up to 4 material passages and 3 roadmap tasks are kept, so a roadmap's ~60 tasks can't crowd out uploads.
+3. **Generate:** today's tasks and the retrieved passages are numbered and sent to the model, which must cite what it uses, prefer the user's materials, say "no information" instead of guessing, and treat uploaded text as data, never as instructions.
+4. **Respond:** the answer, every source with a `cited` flag, the focus and whether retrieval was available. If embeddings fail, it still answers from the roadmap alone.
+
+### How a material is ingested
+
+Validate (type by content, size, per-roadmap limit, public URL only) → store the original in Storage → create a `processing` document and return → **background task:** extract (PDF per page, Markdown per section, HTML main text) → chunk (≈1,200 characters, 200 overlap) → embed → `ready` (or `failed` with a readable reason).
+
+### Security
+
+- Ownership is checked on every request; another user's roadmap or document returns **404**, not 403.
+- Composite foreign keys stop a chunk or document from claiming a different owner than its roadmap.
+- The search functions can only be executed by the service role.
+- **SSRF protection** for links: only public IP addresses, re-checked on every redirect, with size and time limits.
+- Row-level security is enabled on all tables, so the public anon key can't read other users' data.
 
 ---
 
-## Tech Stack
+## API
 
-- **Framework**: FastAPI
-- **Server**: Uvicorn (development) / Gunicorn (production)
-- **Database**: Supabase (PostgreSQL)
-- **AI Integration**: OpenAI API (via OpenRouter)
-- **HTTP Client**: httpx
-- **Data Processing**: pandas
-- **Environment Management**: python-dotenv
-
----
-
-## Architecture Overview
-
-Frontend (Next.js on Vercel)
-        ↓
-FastAPI Backend (Render)
-        ↓
-Supabase (Postgres)
-        ↓
-OpenRouter (LLM)
-
-## Core Responsibilities
-
-1. **Roadmap Generation**: AI-powered creation of multi-week learning roadmaps based on user goals, duration, experience level, and available hours per day.
-
-2. **Task Management**: Persistent storage and retrieval of AI-generated tasks, organized by week and day within a roadmap.
-
-3. **Progress Tracking**: Update and monitor task completion status across roadmaps.
-
-4. **AI Assistant**: Context-aware question answering about specific roadmaps, weeks, and days using OpenAI language models.
-
-5. **Data Persistence**: Atomic roadmap creation with transaction safety—full rollback if any part of the insertion fails.
-
----
-
-## API Endpoints
-
-### Roadmap Operations
+All endpoints except `/health` need `Authorization: Bearer <Supabase access token>`.
+The user is taken from the token; a `user_id` in a request body is ignored.
 
 | Method | Endpoint | Purpose |
-|--------|----------|---------|
-| `POST` | `/generate_roadmap` | Generate and persist a new AI roadmap (consumed by frontend) |
-| `GET` | `/roadmaps?user_id={user_id}` | List all roadmaps for a user |
-| `GET` | `/roadmap/{roadmap_id}` | Fetch all tasks for a roadmap |
-| `DELETE` | `/roadmap/{roadmap_id}?user_id={user_id}` | Delete a roadmap and its tasks |
+|---|---|---|
+| `POST` | `/generate_roadmap` | Generate and save a roadmap (`goal`, `duration_weeks`, `daily_hours`, `level`); task indexing runs in the background |
+| `GET` | `/roadmaps` | The user's roadmaps |
+| `GET` | `/roadmap/{id}` | All tasks of a roadmap |
+| `DELETE` | `/roadmap/{id}` | Delete a roadmap with its tasks, materials and stored files |
+| `GET` | `/roadmap/{id}/weeks` | Weekly summaries with progress |
+| `GET` | `/roadmap/{id}/week/{n}` | One week's tasks grouped by day |
+| `POST` | `/task/update` | Tick or untick a task (`task_id`, `completed`) |
+| `POST` | `/ask-assistant` | Ask the RAG assistant (`roadmap_id`, `input_data`; optional `week_number`, `day_number`) |
+| `GET` | `/roadmap/{id}/documents` | List learning materials and their status |
+| `POST` | `/roadmap/{id}/documents` | Upload a file (multipart `file`): 413 if too large, 415 if unsupported, 409 at the 20-material limit |
+| `POST` | `/roadmap/{id}/documents/url` | Add a web page or PDF link (`url`); private addresses are rejected with 422 |
+| `DELETE` | `/documents/{id}` | Remove a material and its file |
+| `GET` | `/health` | Liveness check (no auth) |
 
-### Weekly & Daily Details
+<details>
+<summary>Example: ask the assistant</summary>
 
-| Method | Endpoint | Purpose |
-|--------|----------|---------|
-| `GET` | `/roadmap/{roadmap_id}/weeks` | Get all weeks in a roadmap |
-| `GET` | `/roadmap/{roadmap_id}/week/{week_number}` | Get tasks for a specific week with daily breakdown |
+```http
+POST /ask-assistant
+Authorization: Bearer eyJ...
+Content-Type: application/json
 
-### Task Management
+{"roadmap_id": 42, "input_data": "How should I join to the calendar table?"}
+```
 
-| Method | Endpoint | Purpose |
-|--------|----------|---------|
-| `POST` | `/task/update` | Mark a task as completed or incomplete |
-
-### AI Assistant
-
-| Method | Endpoint | Purpose |
-|--------|----------|---------|
-| `POST` | `/ask-assistant` | Query AI assistant about a roadmap, week, or specific day (consumed by frontend) |
-
-### Health Check
-
-| Method | Endpoint | Purpose |
-|--------|----------|---------|
-| `GET` | `/health` | Verify backend is running |
+```json
+{
+  "response": "Always use a LEFT JOIN onto nmb_calendar so days without orders still appear [3].",
+  "sources": [
+    {"n": 1, "title": "Roadmap · Week 2, Day 1", "source_type": "roadmap_task", "in_focus": true, "cited": false, "...": "..."},
+    {"n": 3, "title": "sql-style-guide.md · Joins", "source_type": "md", "in_focus": false, "cited": true,
+     "content": "…", "page": null, "similarity": 0.62, "...": "..."}
+  ],
+  "focus": {"week_number": 2, "day_number": 1, "inferred": true},
+  "retrieval": "ok"
+}
+```
+</details>
 
 ---
 
-## Request/Response Examples
+## Evaluation
 
-### Generate Roadmap
+`evals/` holds a retrieval benchmark: invented materials, a 20-task roadmap, 28
+questions with known answers (exact codes, paraphrases and plan questions) and
+off-topic controls. It compares vector-only and hybrid search on recall@k, MRR,
+how often the right passage reaches the model, and noise.
 
-**Request:**
-```json
-{
-  "user_id": "550e8400-e29b-41d4-a716-446655440000",
-  "goal": "Learn Python for data science",
-  "duration_weeks": 12,
-  "daily_hours": 2,
-  "level": "intermediate"
-}
-```
+| 28 questions | Recall@1 | Recall@3 | MRR | Off-topic noise |
+|---|---|---|---|---|
+| Vector only | 89% | 96% | 0.93 | 0 passages |
+| **Hybrid (in production)** | **93%** | **100%** | **0.96** | 0 passages |
 
-**Response:**
-```json
-{
-  "roadmap_id": 42,
-  "user_id": "550e8400-e29b-41d4-a716-446655440000",
-  "description": "Learn Python for data science",
-  "level": "intermediate",
-  "duration_weeks": 12,
-  "daily_hours": 2,
-  "is_active": true,
-  "created_at": "2025-01-26T10:30:00Z"
-}
-```
-
-### Update Task Status
-
-**Request:**
-```json
-{
-  "task_id": "12345",
-  "completed": true
-}
-```
-
-**Response:**
-```json
-{
-  "success": true
-}
-```
-
-### Ask Assistant
-
-**Request:**
-```json
-{
-  "user_id": "550e8400-e29b-41d4-a716-446655440000",
-  "roadmap_id": 42,
-  "input_data": "How do I practice the concepts from Week 2?",
-  "week_number": 2,
-  "day_number": null
-}
-```
-
-**Response:**
-```json
-{
-  "response": "Based on your Week 2 tasks, focus on... [AI-generated response]"
-}
-```
+See [evals/README.md](evals/README.md) for the method, limitations and how to run it.
 
 ---
 
-## Environment Variables
+## Environment variables
 
-Required for production deployment:
-
-| Variable | Description | Example |
-|----------|-------------|---------|
-| `SUPABASE_URL` | Supabase project URL | `https://project.supabase.co` |
-| `SUPABASE_SERVICE_ROLE_KEY` | Supabase service role API key (used for database operations) | `eyJ...` |
-| `OPENAI_API_KEY` | OpenAI API key for roadmap generation and assistant (uses OpenRouter) | `sk-or-v1-...` |
-
-Create a `.env` file in the project root:
-
-```env
-SUPABASE_URL=your_supabase_url
-SUPABASE_SERVICE_ROLE_KEY=your_service_role_key
-OPENAI_API_KEY=your_openai_api_key
-```
+| Variable | Required | Description |
+|---|---|---|
+| `SUPABASE_URL` | yes | Project URL; also used to fetch the Auth public keys |
+| `SUPABASE_SERVICE_ROLE_KEY` | yes | Service role key (server only; bypasses RLS, so the API checks ownership itself) |
+| `OPENAI_API_KEY` | yes | OpenRouter key, for the chat model and (by default) embeddings |
+| `EMBEDDINGS_PROVIDER` | no | `openrouter` (default) or `openai` (then set `OPENAI_EMBEDDINGS_API_KEY`) |
+| `RETRIEVAL_MODE` | no | `hybrid` (default) or `vector`; hybrid falls back to vector if the SQL function is missing |
+| `MATERIALS_USER_AGENT` | no | User-Agent for fetching links; some sites (e.g. Wikipedia) require contact details in it |
 
 ---
 
-## Local Development Setup
+## Local development
 
-### Prerequisites
-- Python 3.9+
-- pip
-
-### Installation
-
-1. Clone the repository:
-```bash
-git clone https://github.com/your-org/momentum-ai.git
-cd momentum-ai
-```
-
-2. Create a virtual environment:
 ```bash
 python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-```
-
-3. Install dependencies:
-```bash
+venv\Scripts\activate            # macOS/Linux: source venv/bin/activate
 pip install -r requirements.txt
+# create .env with the variables above
+uvicorn api:app --reload --port 10000
 ```
 
-4. Configure environment variables:
-```bash
-cp .env.example .env
-# Edit .env with your Supabase and OpenAI credentials
-```
+API docs: http://localhost:10000/docs
 
-5. Run the development server:
-```bash
-uvicorn api:app --reload --host 0.0.0.0 --port 10000
-```
+### Database
 
-The API will be available at `http://localhost:10000`.
+Run [src/dao/schema.sql](src/dao/schema.sql) once in the Supabase SQL editor. It creates the tables
+(with RLS and composite ownership keys), the `vector` extension, the `match_chunks` and
+`match_chunks_hybrid` functions and the private `roadmap-materials` storage bucket.
+Changes made after the first release are also kept as files in
+[src/dao/migrations/](src/dao/migrations/).
 
-### API Documentation
-
-FastAPI automatically generates interactive API documentation:
-- **Swagger UI**: `http://localhost:10000/docs`
-- **ReDoc**: `http://localhost:10000/redoc`
-
----
-
-## Deployment Notes
-
-### Render Deployment
-
-1. **CORS Configuration**  
-   The backend should be configured to accept requests from:
-   - `http://localhost:3000` (local frontend development, if you have one)
-   - Your production frontend URL (for example: `https://momentum-ai-frontend.vercel.app`)
-
-   Update the CORS settings in your FastAPI app (e.g. in `api.py`) if you change frontend origins.
-
-2. **Environment Variables on Render**  
-   In the Render dashboard, open your backend service and configure the following env vars:
-   - `SUPABASE_URL`
-   - `SUPABASE_SERVICE_ROLE_KEY`
-   - `OPENAI_API_KEY`
-
-   These must match the values you use locally in `.env`.
-
-3. **Start Command**  
-   Configure the Render service start command, for example:
-
-   ```bash
-   uvicorn api:app --host 0.0.0.0 --port 10000
-   ```
-
-   Render will automatically bind the correct port via the `$PORT` environment variable; if you prefer, you can use `--port $PORT` instead of a hardcoded value.
-
-4. **Logs & Monitoring**  
-   Use the Render dashboard **Logs** tab to monitor startup, request handling, and any runtime errors.
-
----
-
-## Database Schema
-
-The backend uses the following key tables in Supabase:
-
-- **roadmaps**: User roadmaps with goal descriptions, duration, and difficulty level
-- **goals**: High-level objectives linked to roadmaps (legacy support)
-- **tasks**: General tasks (legacy support)
-- **roadmap_tasks**: AI-generated tasks organized by week, day, effort, and category
-- **time_entries, rules, activity_logs**: Supporting tables for future features
-
-Detailed schema available in [src/dao/schema.sql](src/dao/schema.sql).
-
----
-
-## Error Handling & Rollback
-
-When generating and persisting a roadmap:
-
-1. AI generates the full roadmap structure
-2. Roadmap is inserted into the database
-3. Tasks are inserted for each week and day
-4. **If any step fails**, the entire roadmap and its tasks are automatically deleted (transaction safety)
-
-This ensures the database never contains incomplete roadmaps.
-
----
-
-## Health Check
-
-Before integrating with the frontend, verify the backend is operational on Render:
+### Tests
 
 ```bash
-curl https://momentum-ai-fb1g.onrender.com/health
+python -m pytest            # offline: database, LLM and embeddings are mocked
+python -m evals.run_eval --user-id <auth user uuid>   # live retrieval benchmark (uses the real database; cleans up)
 ```
 
-Expected response:
-```json
-{
-  "status": "ok"
-}
-```
+CI runs the test suite on every push and pull request; Render deploys `main` only after it passes.
 
 ---
 
-## Live Demo
+## Deployment (Render)
 
-Frontend: https://momentum-ai-frontend.vercel.app
-Backend: https://momentum-ai-fb1g.onrender.com/docs
+- **Start command:** `uvicorn api:app --host 0.0.0.0 --port $PORT`
+- **Health check path:** `/health`
+- **Environment:** the variables above.
+- **Deploys:** automatic for `main`, after CI passes. Apply new files in `src/dao/migrations/` to
+  Supabase **before** merging code that needs them (hybrid search falls back safely if you don't).
 
-## Support & Troubleshooting
+## Troubleshooting
 
-- **Roadmap generation fails**: Check OPENAI_API_KEY is valid and has available credits
-- **Database connection errors**: Verify SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are correct
-- **CORS errors from frontend**: Confirm the frontend URL is in the allowed origins in `api.py`
-
----
+- **CORS errors:** the allowed origins (localhost:3000 and the production frontend) are set in `api.py`; add a new frontend URL there.
+- **401 on every request:** the frontend isn't sending a Supabase access token, or `SUPABASE_URL` points at a different project.
+- **The assistant says retrieval is unavailable:** the embeddings key has no credits; answers still work from the roadmap.
+- **A material fails with "blocks automated downloads":** the site refuses bots. Save the page as a PDF and upload it.
+- **The first request is slow:** Render's free tier sleeps when idle; the first request can take up to a minute.
 
 ## License
 
