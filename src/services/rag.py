@@ -7,6 +7,7 @@ Phase 2 will add uploaded materials as further documents in the same tables,
 so retrieval below already searches every 'ready' document of the roadmap.
 """
 import logging
+import os
 from datetime import datetime, timedelta, timezone
 
 from src.dao.db import ops
@@ -24,6 +25,11 @@ STALE_AFTER = timedelta(minutes=5)
 MAX_MATERIAL_CHUNKS = 4
 MAX_TASK_CHUNKS = 3
 CANDIDATE_POOL = 30
+# Keyword-only hits must still be at least this similar (see schema.sql).
+KEYWORD_MIN_SIMILARITY = 0.15
+# "hybrid" (vector + keyword, rank fusion) or "vector". Chosen by the
+# evaluation in evals/ (see evals/README.md); overridable for experiments.
+RETRIEVAL_MODE = os.getenv("RETRIEVAL_MODE", "hybrid").lower()
 # Below this cosine similarity a chunk is almost never relevant for
 # text-embedding-3-small; it keeps unrelated tasks out of the prompt.
 MIN_SIMILARITY = 0.25
@@ -122,13 +128,30 @@ def retrieve(user_id: str, roadmap_id: int, question: str,
     ordered by similarity. Raises embeddings.EmbeddingError when embeddings
     are unavailable."""
     query_vector = embeddings.embed_query(question)
-    candidates = op.match_chunks(query_vector, user_id, roadmap_id, CANDIDATE_POOL, MIN_SIMILARITY)
+    candidates = search(query_vector, question, user_id, roadmap_id, RETRIEVAL_MODE)
     return select_balanced(candidates, max_materials, max_tasks)
 
 
+def search(query_vector, question: str, user_id: str, roadmap_id: int, mode: str = "hybrid") -> list[dict]:
+    """Ranked candidates for a question. Hybrid falls back to vector search
+    if the database function is unavailable (e.g. migration not applied)."""
+    if mode == "hybrid":
+        try:
+            return op.match_chunks_hybrid(query_vector, question, user_id, roadmap_id,
+                                          CANDIDATE_POOL, MIN_SIMILARITY, KEYWORD_MIN_SIMILARITY)
+        except Exception:
+            log.exception("Hybrid search failed; falling back to vector search")
+    return op.match_chunks(query_vector, user_id, roadmap_id, CANDIDATE_POOL, MIN_SIMILARITY)
+
+
+def _rank_key(chunk: dict) -> float:
+    # Hybrid results carry a fused "score"; vector results only "similarity".
+    return chunk.get("score", chunk.get("similarity", 0.0))
+
+
 def select_balanced(candidates: list[dict], max_materials: int, max_tasks: int) -> list[dict]:
-    """Best materials and best tasks, each within its own quota."""
-    ranked = sorted(candidates, key=lambda c: c.get("similarity", 0.0), reverse=True)
+    """Best materials and best tasks, each within its own quota, best first."""
+    ranked = sorted(candidates, key=_rank_key, reverse=True)
     tasks = [c for c in ranked if c.get("source_type") == "roadmap_task"][:max_tasks]
     materials = [c for c in ranked if c.get("source_type") != "roadmap_task"][:max_materials]
-    return sorted(tasks + materials, key=lambda c: c.get("similarity", 0.0), reverse=True)
+    return sorted(tasks + materials, key=_rank_key, reverse=True)

@@ -1,0 +1,25 @@
+Indexing notes from the Postgres performance course.
+
+The default index type is a B-tree. It supports equality and range
+comparisons (=, <, >, BETWEEN) and sorting, so it covers most WHERE clauses
+on numbers, dates and short text.
+
+GIN indexes are built for values that contain many items: jsonb documents,
+arrays and full-text search vectors. Use a GIN index when you query with
+operators such as @>, ? or @@.
+
+A partial index only covers rows that match a WHERE condition, for example
+CREATE INDEX ON orders (customer_id) WHERE status = 'open'. It is smaller and
+faster when queries always filter on that same condition.
+
+A covering index stores extra columns with INCLUDE, as in
+CREATE INDEX ON orders (customer_id) INCLUDE (total). Postgres can then answer
+the query from the index alone with an index-only scan.
+
+EXPLAIN shows the plan Postgres intends to use. EXPLAIN ANALYZE actually runs
+the query and reports real row counts and timings for every step, which is
+how you find the slow node in a plan.
+
+Too many indexes slow down INSERT and UPDATE, because every index has to be
+maintained on each write. Drop indexes that pg_stat_user_indexes shows are
+never scanned.

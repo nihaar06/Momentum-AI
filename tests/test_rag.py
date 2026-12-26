@@ -148,11 +148,40 @@ def test_materials_keep_their_slots_when_tasks_score_higher():
     assert [c["similarity"] for c in picked] == sorted((c["similarity"] for c in picked), reverse=True)
 
 
-def test_retrieve_asks_for_a_candidate_pool(monkeypatch):
+@pytest.fixture
+def search_op(monkeypatch):
     op = MagicMock()
     op.match_chunks.return_value = [_c("md", 0.5)] * 6 + [_c("roadmap_task", 0.6)] * 6
+    op.match_chunks_hybrid.return_value = op.match_chunks.return_value
     monkeypatch.setattr(rag, "op", op)
     monkeypatch.setattr(embeddings, "embed_query", lambda q: [0.0] * 3)
+    return op
+
+
+def test_vector_mode_asks_for_a_candidate_pool(search_op, monkeypatch):
+    monkeypatch.setattr(rag, "RETRIEVAL_MODE", "vector")
     picked = rag.retrieve("u", 1, "q")
-    assert op.match_chunks.call_args.args[3] == rag.CANDIDATE_POOL
+    assert search_op.match_chunks.call_args.args[3] == rag.CANDIDATE_POOL
+    search_op.match_chunks_hybrid.assert_not_called()
     assert len(picked) == rag.MAX_MATERIAL_CHUNKS + rag.MAX_TASK_CHUNKS
+
+
+def test_hybrid_mode_passes_the_question_text(search_op, monkeypatch):
+    monkeypatch.setattr(rag, "RETRIEVAL_MODE", "hybrid")
+    rag.retrieve("u", 1, "What is WH-4012?")
+    args = search_op.match_chunks_hybrid.call_args.args
+    assert args[1] == "What is WH-4012?" and args[4] == rag.CANDIDATE_POOL
+    search_op.match_chunks.assert_not_called()
+
+
+def test_hybrid_falls_back_to_vector_search(search_op, monkeypatch):
+    monkeypatch.setattr(rag, "RETRIEVAL_MODE", "hybrid")
+    search_op.match_chunks_hybrid.side_effect = ValueError("function does not exist")
+    assert rag.retrieve("u", 1, "q")
+    search_op.match_chunks.assert_called_once()
+
+
+def test_hybrid_results_are_ordered_by_fused_score():
+    a = {"source_type": "md", "similarity": 0.30, "score": 0.032}   # keyword + vector hit
+    b = {"source_type": "md", "similarity": 0.45, "score": 0.016}   # vector only
+    assert rag.select_balanced([b, a], 4, 3) == [a, b]
